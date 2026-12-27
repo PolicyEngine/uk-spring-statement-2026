@@ -1,0 +1,8 @@
+fastapi==0.135.1
+microdf-python==1.2.2
+numpy==2.4.2
+pandas==3.0.1
+policyengine-core==3.23.6
+policyengine-uk @ git+https://github.com/PolicyEngine/policyengine-uk.git@8b21661ca2a480161e46ae97d30bc99478f6e085
+pydantic==2.12.5
+starlette==0.52.1

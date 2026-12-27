@@ -17,15 +17,16 @@ app = modal.App("spring-statement-calculator")
 
 SRC_DIR = Path(__file__).parent
 
+# requirements-modal.txt pins the versions the calculator was built with.
 image = (
     modal.Image.debian_slim(python_version="3.13")
     .apt_install("git")
-    .pip_install(
-        "fastapi",
-        "pydantic",
-        "numpy",
-        "pandas",
-        "policyengine-uk @ git+https://github.com/PolicyEngine/policyengine-uk.git@8b21661ca2a480161e46ae97d30bc99478f6e085",
+    .pip_install_from_requirements(
+        str(SRC_DIR / "requirements-modal.txt")
+    )
+    .add_local_file(
+        SRC_DIR / "parameter_order.py",
+        remote_path="/root/parameter_order.py",
     )
     .add_local_file(
         SRC_DIR / "spring_statement.py",
@@ -57,6 +58,8 @@ def fastapi_app():
 
     sys.path.insert(0, "/root")
 
+    import parameter_order  # noqa: F401 (must come before policyengine_uk)
+
     # Pre-warm: run a dummy simulation to compile parameter tree
     from policyengine_uk import Simulation
 
@@ -78,8 +81,10 @@ def fastapi_app():
     from typing import Optional
 
     from fastapi import FastAPI, HTTPException
+    from fastapi.exceptions import RequestValidationError
     from fastapi.middleware.cors import CORSMiddleware
-    from pydantic import BaseModel, Field
+    from fastapi.responses import JSONResponse
+    from pydantic import BaseModel, ConfigDict, Field
 
     from spring_statement import (
         calculate_household_impact,
@@ -108,7 +113,15 @@ def fastapi_app():
         allow_headers=["*"],
     )
 
+    @api.exception_handler(RequestValidationError)
+    async def refuse_request(request, error):
+        """Say which input is wrong, without its value, which JSON may not allow."""
+        detail = [{key: item[key] for key in ("type", "loc", "msg")} for item in error.errors()]
+        return JSONResponse(status_code=422, content={"detail": detail})
+
     class SpringStatementInput(BaseModel):
+        model_config = ConfigDict(allow_inf_nan=False)
+
         employment_income: float = Field(default=30000, ge=0)
         self_employment_income: float = Field(default=0, ge=0)
         num_children: int = Field(default=0, ge=0, le=6)
